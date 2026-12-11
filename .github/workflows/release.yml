@@ -59,8 +59,24 @@ jobs:
       - name: Package (Linux)
         if: runner.os == 'Linux'
         run: |
-          mkdir dist
+          mkdir -p dist
           cp target/release/${{ matrix.exe }} README.md dist/
+
+          curl -sSL "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp" -o dist/yt-dlp
+          chmod +x dist/yt-dlp
+
+          FF_URL=$(curl -sL "https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/latest" \
+            | grep -o '"browser_download_url": *"[^"]*linux64-gpl-[^"]*\.tar\.xz"' \
+            | grep -v "shared" \
+            | head -n 1 \
+            | cut -d '"' -f 4)
+          curl -sSL "$FF_URL" -o ffmpeg.tar.xz
+          mkdir -p ffmpeg_tmp
+          tar -xf ffmpeg.tar.xz -C ffmpeg_tmp
+          FF_BIN=$(find ffmpeg_tmp -type f -name "ffmpeg" | head -n 1)
+          cp "$FF_BIN" dist/ffmpeg
+          chmod +x dist/ffmpeg
+
           tar -czf AnyVideoDownloader-${{ matrix.name }}.tar.gz -C dist .
 
       - name: Publish Release
