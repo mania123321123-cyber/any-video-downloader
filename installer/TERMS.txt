@@ -1,0 +1,24 @@
+ANY VIDEO DOWNLOADER - TERMS AND CONDITIONS
+
+1. LICENSE
+Any Video Downloader is free software released under the MIT License:
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+files (the "Software"), to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the
+Software, subject to the MIT License text included with this installer (LICENSE.txt).
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND. THE AUTHORS ARE NOT LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY ARISING FROM THE USE OF THE SOFTWARE.
+
+2. THIRD-PARTY SOFTWARE
+This installer also installs two separate programs that keep their own licenses:
+  - yt-dlp  (https://github.com/yt-dlp/yt-dlp)  - the standalone build is licensed GPLv3 or later.
+  - FFmpeg  (https://ffmpeg.org)                - LGPL build.
+Their license texts and source links are in THIRD_PARTY_NOTICES.md and the "licenses" folder in the install folder.
+
+3. RESPONSIBLE USE
+You are responsible for what you download. Only download videos you own or have permission to save, and follow
+the terms of service of each website and the laws of your country. Some videos may be private, region-locked or
+protected and may not download.
+
+By clicking "I accept the agreement" you confirm that you have read and agree to these terms.

@@ -2,86 +2,119 @@ name: Build & Release
 
 on:
   push:
-    branches: [main]   # every push to main: just check that it builds
-    tags: ["v*"]       # pushing a tag like v0.1.0: build AND publish a GitHub Release
-  workflow_dispatch:   # lets you run it manually from the Actions tab
+    branches: [main]   # every push to main: build everything to check it works
+    tags: ["v*"]       # pushing a tag like v0.2.0: build AND publish a GitHub Release
+  workflow_dispatch:
 
 permissions:
-  contents: write      # needed to attach files to a Release
+  contents: write
 
 jobs:
-  build:
+  # ---------------------------------------------------------------- Windows 64-bit + 32-bit
+  windows:
+    runs-on: windows-latest
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: windows-latest
-            name: windows-x64
-            exe: any_video_downloader.exe
-          - os: ubuntu-latest
-            name: linux-x64
-            exe: any_video_downloader
-    runs-on: ${{ matrix.os }}
+          - arch: x64
+            target: x86_64-pc-windows-msvc
+            ytdlp: yt-dlp.exe
+            ffmpeg_url: https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-lgpl.zip
+          - arch: x86
+            target: i686-pc-windows-msvc
+            ytdlp: yt-dlp_x86.exe
+            ffmpeg_url: https://github.com/sudo-nautilus/FFmpeg-Builds-Win32/releases/download/latest/ffmpeg-master-latest-win32-lgpl.zip
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Build app
+        run: cargo build --release --target ${{ matrix.target }}
+
+      - name: Collect files (app + yt-dlp + ffmpeg + licenses)
+        shell: pwsh
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          New-Item -ItemType Directory -Force stage/licenses, dist | Out-Null
+          Copy-Item target/${{ matrix.target }}/release/any_video_downloader.exe stage/
+          Invoke-WebRequest "https://github.com/yt-dlp/yt-dlp/releases/latest/download/${{ matrix.ytdlp }}" -OutFile stage/yt-dlp.exe
+          Invoke-WebRequest "${{ matrix.ffmpeg_url }}" -OutFile ffmpeg.zip
+          Expand-Archive ffmpeg.zip -DestinationPath ffmpeg_tmp
+          Copy-Item (Get-ChildItem ffmpeg_tmp -Recurse -Filter ffmpeg.exe | Select-Object -First 1).FullName stage/ffmpeg.exe
+          $lic = Get-ChildItem ffmpeg_tmp -Recurse -Filter LICENSE.txt | Select-Object -First 1
+          if ($lic) { Copy-Item $lic.FullName stage/licenses/ffmpeg-LICENSE.txt }
+          Copy-Item LICENSE, README.md, THIRD_PARTY_NOTICES.md stage/
+
+      - name: Portable zip
+        shell: pwsh
+        run: Compress-Archive -Path stage/* -DestinationPath dist/AnyVideoDownloader-windows-${{ matrix.arch }}-portable.zip
+
+      - name: Build installer (Inno Setup)
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          $v = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}".TrimStart("v") } else { "0.0.0-dev" }
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          & $iscc "/DAppVersion=$v" "/DArch=${{ matrix.arch }}" "/DStageDir=$PWD\stage" "/O$PWD\dist" installer\installer.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-${{ matrix.arch }}
+          path: dist/*
+
+  # ---------------------------------------------------------------- Linux 64-bit
+  linux:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
 
       - name: Install Linux libraries
-        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y pkg-config libxkbcommon-dev libwayland-dev libx11-dev \
             libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libgl1-mesa-dev libssl-dev
 
-      - name: Build
+      - name: Build app
         run: cargo build --release
 
-      - name: Package (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
+      - name: Collect files and package
         run: |
-          New-Item -ItemType Directory -Force dist | Out-Null
-          Copy-Item target/release/${{ matrix.exe }} dist/
-          Copy-Item README.md dist/
+          mkdir -p stage/licenses dist ff
+          cp target/release/any_video_downloader stage/
+          curl -fL -o stage/yt-dlp https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux
+          curl -fL -o ffmpeg.tar.xz https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-lgpl.tar.xz
+          tar -xJf ffmpeg.tar.xz -C ff
+          cp "$(find ff -type f -name ffmpeg -path '*/bin/*' | head -1)" stage/ffmpeg
+          cp "$(find ff -name LICENSE.txt | head -1)" stage/licenses/ffmpeg-LICENSE.txt || true
+          cp assets/icon.png installer/linux/install.sh LICENSE README.md THIRD_PARTY_NOTICES.md stage/
+          chmod +x stage/any_video_downloader stage/yt-dlp stage/ffmpeg stage/install.sh
+          tar -czf dist/AnyVideoDownloader-linux-x64.tar.gz -C stage .
 
-          Invoke-WebRequest -Uri "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe" -OutFile "dist/yt-dlp.exe"
-
-          $release = Invoke-RestMethod -Uri "https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/latest"
-          $asset = $release.assets | Where-Object { $_.name -like "*win64-gpl-*.zip" -and $_.name -notlike "*shared*" } | Select-Object -First 1
-          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile "ffmpeg.zip"
-          Expand-Archive -Path "ffmpeg.zip" -DestinationPath "ffmpeg_tmp" -Force
-          $ff = Get-ChildItem -Path "ffmpeg_tmp" -Recurse -Filter "ffmpeg.exe" | Select-Object -First 1
-          Copy-Item -Path $ff.FullName -Destination "dist/ffmpeg.exe"
-
-          Compress-Archive -Path dist/* -DestinationPath AnyVideoDownloader-${{ matrix.name }}.zip
-
-      - name: Package (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          mkdir -p dist
-          cp target/release/${{ matrix.exe }} README.md dist/
-
-          curl -sSL "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp" -o dist/yt-dlp
-          chmod +x dist/yt-dlp
-
-          FF_URL=$(curl -sL "https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/latest" \
-            | grep -o '"browser_download_url": *"[^"]*linux64-gpl-[^"]*\.tar\.xz"' \
-            | grep -v "shared" \
-            | head -n 1 \
-            | cut -d '"' -f 4)
-          curl -sSL "$FF_URL" -o ffmpeg.tar.xz
-          mkdir -p ffmpeg_tmp
-          tar -xf ffmpeg.tar.xz -C ffmpeg_tmp
-          FF_BIN=$(find ffmpeg_tmp -type f -name "ffmpeg" | head -n 1)
-          cp "$FF_BIN" dist/ffmpeg
-          chmod +x dist/ffmpeg
-
-          tar -czf AnyVideoDownloader-${{ matrix.name }}.tar.gz -C dist .
-
-      - name: Publish Release
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
+      - uses: actions/upload-artifact@v4
         with:
-          files: AnyVideoDownloader-${{ matrix.name }}.*
+          name: linux-x64
+          path: dist/*
+
+  # ---------------------------------------------------------------- publish (tags only)
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
           generate_release_notes: true

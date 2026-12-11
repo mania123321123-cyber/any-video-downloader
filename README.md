@@ -12,22 +12,22 @@ Built in Rust ([egui](https://github.com/emilk/egui)) on top of [yt-dlp](https:/
 - Built-in **Update** button for yt-dlp (bottom of the window), since sites change often
 - Works with the 1000+ sites yt-dlp supports (YouTube, TikTok, Instagram, Facebook, X, Reddit, Twitch, Vimeo, Bilibili, and more)
 
-## What you need
-The app calls two free tools. Put them **in the same folder as the app**, or install them so they are on your PATH.
+## Download
+Get the latest files from the [Releases](../../releases) page. Everything you need (yt-dlp and ffmpeg) is included.
 
-| Tool | Windows | Linux |
+| Your system | Download | How |
 |---|---|---|
-| **yt-dlp** | Download `yt-dlp.exe` from the [yt-dlp releases](https://github.com/yt-dlp/yt-dlp/releases) | `pipx install yt-dlp`, or download the `yt-dlp` binary |
-| **ffmpeg** | Download from [ffmpeg.org](https://ffmpeg.org/download.html) and copy `ffmpeg.exe` next to the app | `sudo apt install ffmpeg` |
+| **Windows 64-bit** (most PCs) | `AnyVideoDownloader-Setup-x64.exe` | Double-click, accept the terms, choose a folder and shortcuts |
+| **Windows 32-bit** (older PCs) | `AnyVideoDownloader-Setup-x86.exe` | Same as above |
+| **Linux 64-bit** | `AnyVideoDownloader-linux-x64.tar.gz` | `tar -xzf` it, then run `./install.sh` (no sudo; adds an app-menu entry) |
+| No installer wanted | `AnyVideoDownloader-windows-x64-portable.zip` / `-x86-portable.zip` | Unzip anywhere and run `any_video_downloader.exe` |
 
-Sites change often. If a download suddenly fails, click **Update** at the bottom of the app to update yt-dlp.
+Not sure if your Windows is 32 or 64-bit? Settings > System > About > "System type".
+If the folder picker does not open on Linux, install a desktop portal, for example `sudo apt install xdg-desktop-portal-gtk`.
 
-## Install
-Grab the latest file from the [Releases](../../releases) page.
-
-- **Windows:** unzip, add `yt-dlp.exe` and `ffmpeg.exe` beside `any_video_downloader.exe`, double-click it.
-- **Linux:** `tar -xzf AnyVideoDownloader-linux-x64.tar.gz`, then run `./any_video_downloader`.
-  If the folder picker does not open, install a desktop portal, for example `sudo apt install xdg-desktop-portal-gtk`.
+yt-dlp and ffmpeg are separate programs with their own licenses, see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Sites change often. If a download suddenly fails, click **Update** at the bottom of the app.
+For the Update button to work, install to a folder you own (the installer's default does this).
 
 ## Build from source
 Install [Rust](https://rustup.rs), then:
@@ -47,6 +47,7 @@ src/main.rs        window setup
 src/app.rs         the interface
 src/downloader.rs  yt-dlp / ffmpeg logic (no UI code)
 src/config.rs      remembered folders + cookie setting
+installer/         Windows installer script (Inno Setup) + Linux install.sh
 ```
 
 ## iOS
